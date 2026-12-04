@@ -2,11 +2,14 @@
   "openapi": "3.0.2",
   "info": {
     "title": "Booking Hotels API",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "description": "API для бронирования отелей. Главная сущность — номер (Room), связанная — бронь (Booking), связь 1:N."
   },
   "servers": [
-    { "url": "http://localhost:8000" }
+    {
+      "url": "/",
+      "description": "Текущий сервер (same-origin)"
+    }
   ],
   "paths": {
     "/health": {
@@ -17,33 +20,82 @@
             "description": "OK",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/Health" }
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
               }
             }
           }
-        }
+        },
+        "security": []
       }
     },
     "/api/rooms": {
       "get": {
         "summary": "Список номеров",
         "parameters": [
-          { "name": "room_type", "in": "query", "required": false, "schema": { "type": "string", "enum": ["single", "double", "suite"] } },
-          { "name": "q", "in": "query", "required": false, "schema": { "type": "string" }, "description": "Поиск по номеру комнаты без учёта регистра" },
-          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer", "default": 100, "minimum": 0 } },
-          { "name": "offset", "in": "query", "required": false, "schema": { "type": "integer", "default": 0, "minimum": 0 } }
+          {
+            "name": "room_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "single",
+                "double",
+                "suite"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Поиск по номеру комнаты без учёта регистра"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 100,
+              "minimum": 0
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 0,
+              "minimum": 0
+            }
+          }
         ],
         "responses": {
           "200": {
             "description": "OK",
             "content": {
               "application/json": {
-                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Room" } }
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Room"
+                  }
+                }
               }
             }
           },
-          "400": { "$ref": "#/components/responses/BadRequest" }
-        }
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
+        },
+        "security": []
       },
       "post": {
         "summary": "Создать номер",
@@ -51,7 +103,9 @@
           "required": true,
           "content": {
             "application/json": {
-              "schema": { "$ref": "#/components/schemas/RoomCreate" }
+              "schema": {
+                "$ref": "#/components/schemas/RoomCreate"
+              }
             }
           }
         },
@@ -60,42 +114,86 @@
             "description": "Created",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/Room" }
+                "schema": {
+                  "$ref": "#/components/schemas/Room"
+                }
               }
             }
           },
-          "400": { "$ref": "#/components/responses/BadRequest" }
-        }
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "description": "Требуется авторизация. Владелец назначается сервером. Для cookie-сессии передайте X-CSRF-Token."
       }
     },
     "/api/rooms/{id}": {
       "get": {
         "summary": "Получить номер по id",
         "parameters": [
-          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
         ],
         "responses": {
           "200": {
             "description": "OK",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/Room" }
+                "schema": {
+                  "$ref": "#/components/schemas/Room"
+                }
               }
             }
           },
-          "404": { "$ref": "#/components/responses/NotFound" }
-        }
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "security": []
       },
       "patch": {
         "summary": "Частично изменить номер",
         "parameters": [
-          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
         ],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
-              "schema": { "$ref": "#/components/schemas/RoomUpdate" }
+              "schema": {
+                "$ref": "#/components/schemas/RoomUpdate"
+              }
             }
           }
         },
@@ -104,23 +202,78 @@
             "description": "OK",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/Room" }
+                "schema": {
+                  "$ref": "#/components/schemas/Room"
+                }
               }
             }
           },
-          "400": { "$ref": "#/components/responses/BadRequest" },
-          "404": { "$ref": "#/components/responses/NotFound" }
-        }
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "description": "Требуется авторизация. Для cookie-сессии передайте X-CSRF-Token. Изменение и удаление доступны владельцу или администратору."
       },
       "delete": {
         "summary": "Удалить номер (брони удаляются каскадно)",
         "parameters": [
-          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
         ],
         "responses": {
-          "204": { "description": "No Content" },
-          "404": { "$ref": "#/components/responses/NotFound" }
-        }
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "description": "Требуется авторизация. Для cookie-сессии передайте X-CSRF-Token. Изменение и удаление доступны владельцу или администратору."
       }
     },
     "/api/rooms/stats": {
@@ -133,42 +286,69 @@
               "application/json": {
                 "schema": {
                   "type": "array",
-                  "items": { "$ref": "#/components/schemas/StatsRow" }
+                  "items": {
+                    "$ref": "#/components/schemas/StatsRow"
+                  }
                 }
               }
             }
           }
-        }
+        },
+        "security": []
       }
     },
     "/api/rooms/{id}/bookings": {
       "get": {
         "summary": "Список броней номера",
         "parameters": [
-          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
         ],
         "responses": {
           "200": {
             "description": "OK",
             "content": {
               "application/json": {
-                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Booking" } }
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Booking"
+                  }
+                }
               }
             }
           },
-          "404": { "$ref": "#/components/responses/NotFound" }
-        }
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "security": []
       },
       "post": {
         "summary": "Создать бронь для номера",
         "parameters": [
-          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
         ],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
-              "schema": { "$ref": "#/components/schemas/BookingCreate" }
+              "schema": {
+                "$ref": "#/components/schemas/BookingCreate"
+              }
             }
           }
         },
@@ -177,51 +357,99 @@
             "description": "Created",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/Booking" }
+                "schema": {
+                  "$ref": "#/components/schemas/Booking"
+                }
               }
             }
           },
-          "400": { "$ref": "#/components/responses/BadRequest" },
-          "404": { "$ref": "#/components/responses/NotFound" },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
           "409": {
             "description": "Conflict — даты брони пересекаются с существующей",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/Error" }
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           }
-        }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "description": "Требуется авторизация. Владелец назначается сервером. Для cookie-сессии передайте X-CSRF-Token."
       }
     },
     "/api/bookings/{id}": {
       "get": {
         "summary": "Получить бронь по id",
         "parameters": [
-          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
         ],
         "responses": {
           "200": {
             "description": "OK",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/Booking" }
+                "schema": {
+                  "$ref": "#/components/schemas/Booking"
+                }
               }
             }
           },
-          "404": { "$ref": "#/components/responses/NotFound" }
-        }
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "security": []
       },
       "patch": {
         "summary": "Частично изменить бронь",
         "parameters": [
-          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
         ],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
-              "schema": { "$ref": "#/components/schemas/BookingUpdate" }
+              "schema": {
+                "$ref": "#/components/schemas/BookingUpdate"
+              }
             }
           }
         },
@@ -230,30 +458,302 @@
             "description": "OK",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/Booking" }
+                "schema": {
+                  "$ref": "#/components/schemas/Booking"
+                }
               }
             }
           },
-          "400": { "$ref": "#/components/responses/BadRequest" },
-          "404": { "$ref": "#/components/responses/NotFound" },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
           "409": {
             "description": "Conflict — даты брони пересекаются с существующей",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/Error" }
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           }
-        }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "description": "Требуется авторизация. Для cookie-сессии передайте X-CSRF-Token. Изменение и удаление доступны владельцу или администратору."
       },
       "delete": {
         "summary": "Удалить бронь",
         "parameters": [
-          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
         ],
         "responses": {
-          "204": { "description": "No Content" },
-          "404": { "$ref": "#/components/responses/NotFound" }
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "description": "Требуется авторизация. Для cookie-сессии передайте X-CSRF-Token. Изменение и удаление доступны владельцу или администратору."
+      }
+    },
+    "/auth/session": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Вход с cookie-сессией",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Credentials"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Session created successfully",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Получить текущую сессию",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Активная сессия",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Завершить сессию",
+        "security": [
+          {
+            "cookieAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Session terminated"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/auth/register": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Регистрация пользователя",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Credentials"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Пользователь создан",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Вход с получением JWT",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Credentials"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "JWT выдан",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "access_token": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/auth/me": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Текущий пользователь",
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Текущий пользователь",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
         }
       }
     }
@@ -263,77 +763,250 @@
       "Health": {
         "type": "object",
         "properties": {
-          "status": { "type": "string", "example": "ok" }
+          "status": {
+            "type": "string",
+            "example": "ok"
+          }
         }
       },
       "Room": {
         "type": "object",
         "properties": {
-          "id": { "type": "integer", "example": 1 },
-          "room_number": { "type": "string", "example": "101" },
-          "room_type": { "type": "string", "enum": ["single", "double", "suite"], "example": "double" },
-          "price_per_night": { "type": "number", "example": 4500.0 }
+          "id": {
+            "type": "integer",
+            "example": 1
+          },
+          "room_number": {
+            "type": "string",
+            "example": "101"
+          },
+          "room_type": {
+            "type": "string",
+            "enum": [
+              "single",
+              "double",
+              "suite"
+            ],
+            "example": "double"
+          },
+          "price_per_night": {
+            "type": "number",
+            "example": 4500.0
+          },
+          "owner_id": {
+            "type": "integer",
+            "readOnly": true,
+            "example": 1
+          }
         }
       },
       "RoomCreate": {
         "type": "object",
-        "required": ["room_number", "room_type", "price_per_night"],
+        "required": [
+          "room_number",
+          "room_type",
+          "price_per_night"
+        ],
         "properties": {
-          "room_number": { "type": "string", "example": "101" },
-          "room_type": { "type": "string", "enum": ["single", "double", "suite"], "example": "double" },
-          "price_per_night": { "type": "number", "example": 4500 }
+          "room_number": {
+            "type": "string",
+            "example": "101"
+          },
+          "room_type": {
+            "type": "string",
+            "enum": [
+              "single",
+              "double",
+              "suite"
+            ],
+            "example": "double"
+          },
+          "price_per_night": {
+            "type": "number",
+            "example": 4500
+          }
         }
       },
       "RoomUpdate": {
         "type": "object",
         "properties": {
-          "room_number": { "type": "string", "example": "101" },
-          "room_type": { "type": "string", "enum": ["single", "double", "suite"], "example": "suite" },
-          "price_per_night": { "type": "number", "example": 5000 }
+          "room_number": {
+            "type": "string",
+            "example": "101"
+          },
+          "room_type": {
+            "type": "string",
+            "enum": [
+              "single",
+              "double",
+              "suite"
+            ],
+            "example": "suite"
+          },
+          "price_per_night": {
+            "type": "number",
+            "example": 5000
+          }
         }
       },
       "Booking": {
         "type": "object",
         "properties": {
-          "id": { "type": "integer", "example": 1 },
-          "room_id": { "type": "integer", "example": 1 },
-          "guest_name": { "type": "string", "example": "Иванов" },
-          "check_in": { "type": "string", "format": "date", "example": "2026-10-01" },
-          "check_out": { "type": "string", "format": "date", "example": "2026-10-05" }
+          "id": {
+            "type": "integer",
+            "example": 1
+          },
+          "room_id": {
+            "type": "integer",
+            "example": 1
+          },
+          "guest_name": {
+            "type": "string",
+            "example": "Иванов"
+          },
+          "check_in": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-10-01"
+          },
+          "check_out": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-10-05"
+          },
+          "owner_id": {
+            "type": "integer",
+            "readOnly": true,
+            "example": 1
+          }
         }
       },
       "BookingCreate": {
         "type": "object",
-        "required": ["guest_name", "check_in", "check_out"],
+        "required": [
+          "guest_name",
+          "check_in",
+          "check_out"
+        ],
         "properties": {
-          "guest_name": { "type": "string", "example": "Иванов" },
-          "check_in": { "type": "string", "format": "date", "example": "2026-10-01" },
-          "check_out": { "type": "string", "format": "date", "example": "2026-10-05" }
+          "guest_name": {
+            "type": "string",
+            "example": "Иванов"
+          },
+          "check_in": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-10-01"
+          },
+          "check_out": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-10-05"
+          }
         }
       },
       "BookingUpdate": {
         "type": "object",
         "properties": {
-          "guest_name": { "type": "string", "example": "Петров" },
-          "check_in": { "type": "string", "format": "date", "example": "2026-10-10" },
-          "check_out": { "type": "string", "format": "date", "example": "2026-10-12" }
+          "guest_name": {
+            "type": "string",
+            "example": "Петров"
+          },
+          "check_in": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-10-10"
+          },
+          "check_out": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-10-12"
+          }
         }
       },
       "StatsRow": {
         "type": "object",
         "properties": {
-          "year": { "type": "integer", "example": 2026 },
-          "month": { "type": "integer", "example": 10 },
-          "bookings_count": { "type": "integer", "example": 5 },
-          "total_nights": { "type": "number", "example": 18.0 },
-          "avg_nights": { "type": "number", "example": 3.6 }
+          "year": {
+            "type": "integer",
+            "example": 2026
+          },
+          "month": {
+            "type": "integer",
+            "example": 10
+          },
+          "bookings_count": {
+            "type": "integer",
+            "example": 5
+          },
+          "total_nights": {
+            "type": "number",
+            "example": 18.0
+          },
+          "avg_nights": {
+            "type": "number",
+            "example": 3.6
+          }
         }
       },
       "Error": {
         "type": "object",
         "properties": {
-          "error": { "type": "string", "example": "booking dates overlap with an existing booking" },
-          "field": { "type": "string", "nullable": true, "example": "check_in" }
+          "error": {
+            "type": "string",
+            "example": "booking dates overlap with an existing booking"
+          },
+          "field": {
+            "type": "string",
+            "nullable": true,
+            "example": "check_in"
+          }
+        }
+      },
+      "User": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "username": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "admin"
+            ]
+          }
+        }
+      },
+      "Credentials": {
+        "type": "object",
+        "required": [
+          "username",
+          "password"
+        ],
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "writeOnly": true
+          }
+        }
+      },
+      "Session": {
+        "type": "object",
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/User"
+          },
+          "csrf_token": {
+            "type": "string"
+          }
         }
       }
     },
@@ -342,7 +1015,9 @@
         "description": "Невалидные данные",
         "content": {
           "application/json": {
-            "schema": { "$ref": "#/components/schemas/Error" }
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
           }
         }
       },
@@ -350,9 +1025,73 @@
         "description": "Ресурс не найден",
         "content": {
           "application/json": {
-            "schema": { "$ref": "#/components/schemas/Error" }
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
           }
         }
+      },
+      "Unauthorized": {
+        "description": "Требуется авторизация или неверные учётные данные",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "Недостаточно прав или ошибка проверки CSRF/Origin",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "TooManyRequests": {
+        "description": "Слишком много попыток входа",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Conflict": {
+        "description": "Конфликт данных",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "basicAuth": {
+        "type": "http",
+        "scheme": "basic"
+      },
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      },
+      "cookieAuth": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "hotel_session"
+      },
+      "csrfToken": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-CSRF-Token",
+        "description": "Токен из ответа POST или GET /auth/session; обязателен для изменяющих запросов с cookie."
       }
     }
   }
