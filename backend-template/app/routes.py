@@ -1,8 +1,16 @@
-from flask import Blueprint, request, jsonify
-from sqlalchemy import select
+from flask import Blueprint, request, jsonify, g
+from sqlalchemy import select, func, extract
+from datetime import date
+
 from . import db
 from .models import Room, Booking
-from datetime import date
+
+from .auth import (
+    auth_required,
+    owner_required,
+    can_modify
+)
+
 bp = Blueprint("api", __name__)
 
 ROOM_TYPES = {"single", "double", "suite"}
@@ -64,8 +72,11 @@ def _validate(data, partial= False):
         cleaned["room_number"] = v.strip()
     if "room_type" in data or not partial:
         v = data.get("room_type")
-        if v not in ROOM_TYPES:
-            return None, ("room_type", f"room_type must be one of {sorted(ROOM_TYPES)}")
+        if not isinstance(v, str) or v not in ROOM_TYPES:
+            return None, (
+                "room_type",
+                f"room_type must be one of {sorted(ROOM_TYPES)}"
+            )
         cleaned["room_type"] = v
     if "price_per_night" in data or not partial:
         v = data.get("price_per_night")
@@ -81,6 +92,7 @@ def health():
     return {"status": "ok"}, 200
 
 @bp.post("/api/rooms")
+@auth_required
 def create_room():
     data = request.get_json(silent=True)
     if not isinstance(data,dict):
@@ -91,7 +103,7 @@ def create_room():
         field,msg = err
         return {"error":msg,"field":field},400
 
-    room = Room(**cleaned)
+    room = Room(**cleaned,owner_id = g.current_user.id)
     db.session.add(room)
     db.session.commit()
     return room.to_dict(),201
@@ -126,7 +138,6 @@ def get_room(room_id):
         return {"error": "room not found", "field": None}, 404
     return room.to_dict(), 200
 
-from sqlalchemy import func, extract
 
 @bp.get("/api/rooms/stats")
 def room_stats():
@@ -164,7 +175,10 @@ def room_stats():
     ]), 200
 
 @bp.patch("/api/rooms/<int:room_id>")
+@owner_required(Room, "room_id")
 def patch_room(room_id):
+    room = g.current_resource
+
     data = request.get_json(silent=True)
 
     if not isinstance(data, dict):
@@ -173,25 +187,29 @@ def patch_room(room_id):
     if err:
         field, msg = err
         return {"error": msg, "field": field}, 400
-    room = db.session.get(Room,room_id)
-    if room is None:
-        return {"error": "room not found", "field": None}, 404
     for key,value in cleaned.items():
         setattr(room,key,value)
     db.session.commit()
     return room.to_dict(), 200
 
 @bp.delete("/api/rooms/<int:room_id>")
+@owner_required(Room,"room_id")
 def delete_room(room_id):
-    room = db.session.get(Room, room_id)
-    if room is None:
-        return {"error": "room not found", "field": None}, 404
+    room = g.current_resource
+    for booking in room.bookings:
+
+        if not can_modify(booking):
+            return {
+                "error": "Room contains another user's bookings"
+            }, 403
 
     db.session.delete(room)
     db.session.commit()
+
     return "", 204
 
 @bp.post("/api/rooms/<int:room_id>/bookings")
+@auth_required
 def post_booking(room_id):
     room = db.session.get(Room,room_id)
 
@@ -211,7 +229,7 @@ def post_booking(room_id):
     if _has_overlap(room_id, cleaned["check_in"], cleaned["check_out"]):
         return {"error": "booking dates overlap with an existing booking", "field": "check_in"}, 409
 
-    booking = Booking(room_id=room_id, **cleaned)
+    booking = Booking(room_id=room_id,owner_id=g.current_user.id,**cleaned)
     db.session.add(booking)
     db.session.commit()
     return booking.to_dict(), 201
@@ -241,11 +259,9 @@ def list_bookings(room_id):
     return jsonify([b.to_dict() for b in bookings]),200
 
 @bp.patch("/api/bookings/<int:booking_id>")
+@owner_required(Booking, "booking_id")
 def patch_booking(booking_id):
-    booking = db.session.get(Booking, booking_id)
-    if booking is None:
-        return {"error": "booking not found", "field": None}, 404
-
+    booking = g.current_resource
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         return {"error": "request body must be a JSON object", "field": None}, 400
@@ -270,12 +286,9 @@ def patch_booking(booking_id):
 
 
 @bp.delete("/api/bookings/<int:booking_id>")
+@owner_required(Booking, "booking_id")
 def delete_booking(booking_id):
-    booking = db.session.get(Booking, booking_id)
-
-    if booking is None:
-        return {"error": "booking not found", "field": None}, 404
-
+    booking = g.current_resource
     db.session.delete(booking)
     db.session.commit()
     return "", 204

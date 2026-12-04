@@ -2,26 +2,143 @@
   "openapi": "3.0.2",
   "info": {
     "title": "Booking Hotels API",
-    "version": "1.0.0"
+    "version": "1.0.0",
+    "description": "API для бронирования отелей. Главная сущность — номер (Room), связанная — бронь (Booking), связь 1:N."
   },
+  "servers": [
+    { "url": "http://localhost:8000" }
+  ],
   "paths": {
+    "/health": {
+      "get": {
+        "summary": "Проверка, что сервис жив",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Health" }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/rooms": {
       "get": {
         "summary": "Список номеров",
-        "responses": { "200": { "description": "OK" } }
+        "parameters": [
+          { "name": "room_type", "in": "query", "required": false, "schema": { "type": "string", "enum": ["single", "double", "suite"] } },
+          { "name": "q", "in": "query", "required": false, "schema": { "type": "string" }, "description": "Поиск по номеру комнаты без учёта регистра" },
+          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer", "default": 100, "minimum": 0 } },
+          { "name": "offset", "in": "query", "required": false, "schema": { "type": "integer", "default": 0, "minimum": 0 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Room" } }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" }
+        }
       },
       "post": {
         "summary": "Создать номер",
-        "responses": { "201": { "description": "Created" } }
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/RoomCreate" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Room" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" }
+        }
       }
     },
     "/api/rooms/{id}": {
       "get": {
-        "summary": "Получить номер",
+        "summary": "Получить номер по id",
         "parameters": [
           { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
         ],
-        "responses": { "200": { "description": "OK" }, "404": { "description": "Not Found" } }
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Room" }
+              }
+            }
+          },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      },
+      "patch": {
+        "summary": "Частично изменить номер",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/RoomUpdate" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Room" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      },
+      "delete": {
+        "summary": "Удалить номер (брони удаляются каскадно)",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "204": { "description": "No Content" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/api/rooms/stats": {
+      "get": {
+        "summary": "Статистика загрузки номеров по месяцам",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/StatsRow" }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/rooms/{id}/bookings": {
@@ -30,14 +147,212 @@
         "parameters": [
           { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
         ],
-        "responses": { "200": { "description": "OK" } }
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Booking" } }
+              }
+            }
+          },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
       },
       "post": {
-        "summary": "Создать бронь",
+        "summary": "Создать бронь для номера",
         "parameters": [
           { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
         ],
-        "responses": { "201": { "description": "Created" } }
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/BookingCreate" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Booking" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": {
+            "description": "Conflict — даты брони пересекаются с существующей",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/bookings/{id}": {
+      "get": {
+        "summary": "Получить бронь по id",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Booking" }
+              }
+            }
+          },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      },
+      "patch": {
+        "summary": "Частично изменить бронь",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/BookingUpdate" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Booking" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": {
+            "description": "Conflict — даты брони пересекаются с существующей",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Удалить бронь",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "204": { "description": "No Content" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Health": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "string", "example": "ok" }
+        }
+      },
+      "Room": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "example": 1 },
+          "room_number": { "type": "string", "example": "101" },
+          "room_type": { "type": "string", "enum": ["single", "double", "suite"], "example": "double" },
+          "price_per_night": { "type": "number", "example": 4500.0 }
+        }
+      },
+      "RoomCreate": {
+        "type": "object",
+        "required": ["room_number", "room_type", "price_per_night"],
+        "properties": {
+          "room_number": { "type": "string", "example": "101" },
+          "room_type": { "type": "string", "enum": ["single", "double", "suite"], "example": "double" },
+          "price_per_night": { "type": "number", "example": 4500 }
+        }
+      },
+      "RoomUpdate": {
+        "type": "object",
+        "properties": {
+          "room_number": { "type": "string", "example": "101" },
+          "room_type": { "type": "string", "enum": ["single", "double", "suite"], "example": "suite" },
+          "price_per_night": { "type": "number", "example": 5000 }
+        }
+      },
+      "Booking": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "example": 1 },
+          "room_id": { "type": "integer", "example": 1 },
+          "guest_name": { "type": "string", "example": "Иванов" },
+          "check_in": { "type": "string", "format": "date", "example": "2026-10-01" },
+          "check_out": { "type": "string", "format": "date", "example": "2026-10-05" }
+        }
+      },
+      "BookingCreate": {
+        "type": "object",
+        "required": ["guest_name", "check_in", "check_out"],
+        "properties": {
+          "guest_name": { "type": "string", "example": "Иванов" },
+          "check_in": { "type": "string", "format": "date", "example": "2026-10-01" },
+          "check_out": { "type": "string", "format": "date", "example": "2026-10-05" }
+        }
+      },
+      "BookingUpdate": {
+        "type": "object",
+        "properties": {
+          "guest_name": { "type": "string", "example": "Петров" },
+          "check_in": { "type": "string", "format": "date", "example": "2026-10-10" },
+          "check_out": { "type": "string", "format": "date", "example": "2026-10-12" }
+        }
+      },
+      "StatsRow": {
+        "type": "object",
+        "properties": {
+          "year": { "type": "integer", "example": 2026 },
+          "month": { "type": "integer", "example": 10 },
+          "bookings_count": { "type": "integer", "example": 5 },
+          "total_nights": { "type": "number", "example": 18.0 },
+          "avg_nights": { "type": "number", "example": 3.6 }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": { "type": "string", "example": "booking dates overlap with an existing booking" },
+          "field": { "type": "string", "nullable": true, "example": "check_in" }
+        }
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "Невалидные данные",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/Error" }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "Ресурс не найден",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/Error" }
+          }
+        }
       }
     }
   }

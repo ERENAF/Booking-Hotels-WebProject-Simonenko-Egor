@@ -1,14 +1,34 @@
 import os
+import sqlite3
+
 from flask import Flask, send_from_directory
 from flask_sqlalchemy import SQLAlchemy
 from flask_migrate import Migrate
 from dotenv import load_dotenv
 from flask_swagger_ui import get_swaggerui_blueprint
+from sqlalchemy import event
+from sqlalchemy.engine import Engine
 
 load_dotenv()
 
 db = SQLAlchemy()
 migrate = Migrate()
+
+@event.listens_for(Engine, "connect")
+def _set_sqlite_pragma(
+    dbapi_connection,
+    connection_record
+):
+    if isinstance(
+        dbapi_connection,
+        sqlite3.Connection
+    ):
+        cursor = dbapi_connection.cursor()
+        if os.getenv("DB_MIGRATION") == "1":
+            cursor.execute("PRAGMA foreign_keys=OFF")
+        else:
+            cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
 
 def create_app():
     app = Flask(__name__)
@@ -17,20 +37,33 @@ def create_app():
     app.config["SQLALCHEMY_DATABASE_URI"] = db_url
     app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 
+    app.config["JWT_SECRET"] = os.environ["JWT_SECRET"]
+
+    app.config["JWT_TTL"] = int(
+        os.getenv("JWT_TTL", "3600")
+    )
+
+
+    app.config["ADMIN_USERNAME"] = os.getenv(
+        "ADMIN_USERNAME",
+        "admin"
+    )
+
+    app.config["ADMIN_PASSWORD"] = os.environ[
+        "ADMIN_PASSWORD"
+    ]
+
+    if not app.config["JWT_SECRET"]:
+        raise RuntimeError("JWT_SECRET is empty")
+
+    if app.config["JWT_TTL"] <= 0:
+        raise RuntimeError("JWT_TTL must be positive")
+
     db.init_app(app)
 
-    from sqlalchemy import event
-    from sqlalchemy.engine import Engine
+    migrate.init_app(app,db,render_as_batch=True)
 
-    @event.listens_for(Engine, "connect")
-    def _set_sqlite_pragma(dbapi_connection, connection_record):
-        import sqlite3
-        if isinstance(dbapi_connection, sqlite3.Connection):
-            cursor = dbapi_connection.cursor()
-            cursor.execute("PRAGMA foreign_keys=ON")
-            cursor.close()
-
-    migrate.init_app(app,db)
+    from . import models
 
     SWAGGER_URL = '/docs'
     API_URL = '/static/openapi.json'
@@ -49,8 +82,15 @@ def create_app():
         return send_from_directory(project_root, "openapi.json")
 
     from .routes import bp
+    from .auth import auth_bp,seed_admin
     app.register_blueprint(bp)
+    app.register_blueprint(auth_bp)
 
-    from . import models
+    @app.cli.command("seed-admin")
+    def seed_admin_command():
+
+        seed_admin()
+
+        print("Admin initialized successfully")
 
     return app

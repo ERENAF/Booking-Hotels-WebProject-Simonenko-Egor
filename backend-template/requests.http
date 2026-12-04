@@ -1,70 +1,596 @@
-# Запросы для демонстрации. В VS Code нужно расширение REST Client, в JetBrains IDE всё встроено.
-# Над каждым запросом появляется ссылка «Send Request».
-# items заменить на свой ресурс, тела на поля своей сущности.
 
 @base = http://localhost:8000
 
-### Сервис жив?
+@user1 = user1
+@password1 = password123
+
+@user2 = user2
+@password2 = password456
+
+@admin = admin
+@adminPassword = admin-test-pass
+
+
+# ==========================================
+# HEALTH CHECK
+# ==========================================
+
+### Сервис жив? — 200
 GET {{base}}/health
 
-### Создать
+
+# ==========================================
+# РЕГИСТРАЦИЯ
+# ==========================================
+
+### Регистрация первого пользователя — 201
+POST {{base}}/auth/register
+Content-Type: application/json
+
+{
+    "username": "{{user1}}",
+    "password": "{{password1}}"
+}
+
+### Повторная регистрация — 409
+POST {{base}}/auth/register
+Content-Type: application/json
+
+{
+    "username": "{{user1}}",
+    "password": "{{password1}}"
+}
+
+### Регистрация второго пользователя — 201
+POST {{base}}/auth/register
+Content-Type: application/json
+
+{
+    "username": "{{user2}}",
+    "password": "{{password2}}"
+}
+
+### Регистрация с пустым логином — 400
+POST {{base}}/auth/register
+Content-Type: application/json
+
+{
+    "username": "",
+    "password": "password123"
+}
+
+### Регистрация с пустым паролем — 400
+POST {{base}}/auth/register
+Content-Type: application/json
+
+{
+    "username": "empty_password_user",
+    "password": ""
+}
+
+### Попытка зарегистрироваться администратором
+# Ожидается 201, но role должен быть user
+POST {{base}}/auth/register
+Content-Type: application/json
+
+{
+    "username": "fake_admin",
+    "password": "password123",
+    "role": "admin"
+}
+
+
+# ==========================================
+# BASIC AUTH
+# ==========================================
+
+### Текущий пользователь без авторизации — 401
+GET {{base}}/auth/me
+
+### Текущий пользователь user1 — 200
+# @name currentUser
+GET {{base}}/auth/me
+Authorization: Basic {{user1}}:{{password1}}
+
+### Текущий пользователь user2 — 200
+GET {{base}}/auth/me
+Authorization: Basic {{user2}}:{{password2}}
+
+### Неверный пароль — 401
+GET {{base}}/auth/me
+Authorization: Basic {{user1}}:wrong_password
+
+### Несуществующий пользователь — 401
+GET {{base}}/auth/me
+Authorization: Basic unknown_user:password123
+
+### Проверка администратора — 200
+# role должен быть admin
+GET {{base}}/auth/me
+Authorization: Basic {{admin}}:{{adminPassword}}
+
+
+# ==========================================
+# СОЗДАНИЕ КОМНАТ
+# ==========================================
+
+### Создание без авторизации — 401
 POST {{base}}/api/rooms
 Content-Type: application/json
 
-{ "room_number": "101", "room_type": "double", "price_per_night": 4500 }
+{
+    "room_number": "101",
+    "room_type": "double",
+    "price_per_night": 4500
+}
 
-### Список
+### Создание комнаты пользователем user1 — 201
+# @name room1
+POST {{base}}/api/rooms
+Authorization: Basic {{user1}}:{{password1}}
+Content-Type: application/json
+
+{
+    "room_number": "101",
+    "room_type": "double",
+    "price_per_night": 4500
+}
+
+### Создание комнаты пользователем user2 — 201
+# @name room2
+POST {{base}}/api/rooms
+Authorization: Basic {{user2}}:{{password2}}
+Content-Type: application/json
+
+{
+    "room_number": "102",
+    "room_type": "single",
+    "price_per_night": 3000
+}
+
+### Попытка подменить owner_id — 201
+# owner_id должен совпадать с ID user1, а не 999999
+# @name room3
+POST {{base}}/api/rooms
+Authorization: Basic {{user1}}:{{password1}}
+Content-Type: application/json
+
+{
+    "room_number": "103",
+    "room_type": "suite",
+    "price_per_night": 9000,
+    "owner_id": 999999
+}
+
+
+# ==========================================
+# ПУБЛИЧНОЕ ЧТЕНИЕ
+# ==========================================
+
+### Список комнат без авторизации — 200
 GET {{base}}/api/rooms
 
-### Список с пагинацией
+### Список с пагинацией — 200
 GET {{base}}/api/rooms?limit=10&offset=0
 
-### Список с фильтром по типу комнаты
+### Фильтр по типу комнаты — 200
 GET {{base}}/api/rooms?room_type=double
 
-### Получить один номер
-GET {{base}}/api/rooms/1
+### Поиск по номеру — 200
+GET {{base}}/api/rooms?q=10
 
-### Изменить цену
-PATCH {{base}}/api/rooms/1
+### Получение одной комнаты без авторизации — 200
+GET {{base}}/api/rooms/{{room1.response.body.$.id}}
+
+### Несуществующая комната — 404
+GET {{base}}/api/rooms/999999
+
+### Статистика по месяцам — 200
+GET {{base}}/api/rooms/stats
+
+
+# ==========================================
+# ИЗМЕНЕНИЕ КОМНАТ
+# ==========================================
+
+### Изменение без авторизации — 401
+PATCH {{base}}/api/rooms/{{room1.response.body.$.id}}
 Content-Type: application/json
 
-{ "price_per_night": 5000 }
+{
+    "price_per_night": 5000
+}
 
-### Удалить
-DELETE {{base}}/api/rooms/1
+### Изменение своей комнаты — 200
+PATCH {{base}}/api/rooms/{{room1.response.body.$.id}}
+Authorization: Basic {{user1}}:{{password1}}
+Content-Type: application/json
 
-### После удаления должен быть 404
-GET {{base}}/api/rooms/1
+{
+    "price_per_night": 5000
+}
 
-### Сломанный JSON, должен быть 400
+### Изменение чужой комнаты — 403
+PATCH {{base}}/api/rooms/{{room1.response.body.$.id}}
+Authorization: Basic {{user2}}:{{password2}}
+Content-Type: application/json
+
+{
+    "price_per_night": 100
+}
+
+### Попытка изменить владельца — 200
+# Цена изменится, owner_id останется прежним
+PATCH {{base}}/api/rooms/{{room1.response.body.$.id}}
+Authorization: Basic {{user1}}:{{password1}}
+Content-Type: application/json
+
+{
+    "price_per_night": 5500,
+    "owner_id": 999999
+}
+
+### Проверяем, что владелец не изменился — 200
+GET {{base}}/api/rooms/{{room1.response.body.$.id}}
+
+
+# ==========================================
+# ВАЛИДАЦИЯ ДАННЫХ
+# ==========================================
+
+### Сломанный JSON — 400
 POST {{base}}/api/rooms
+Authorization: Basic {{user1}}:{{password1}}
 Content-Type: application/json
 
 { "room_number":
 
-### Пустое обязательное поле, должен быть 400
+### Пустое обязательное поле — 400
 POST {{base}}/api/rooms
+Authorization: Basic {{user1}}:{{password1}}
 Content-Type: application/json
 
-{ "room_number": "", "room_type":"double","price_per_night":4500 }
+{
+    "room_number": "",
+    "room_type": "double",
+    "price_per_night": 4500
+}
 
-### Неверный тип номера, должен быть 400 с field=room_type
-
+### Неверный тип комнаты — 400
 POST {{base}}/api/rooms
+Authorization: Basic {{user1}}:{{password1}}
 Content-Type: application/json
 
-{"room_number":"102","room_type":"penthouse","price_per_night":4500}
+{
+    "room_number": "104",
+    "room_type": "penthouse",
+    "price_per_night": 4500
+}
 
-#отриц. цена, должна быть 400 с field = price_per_night
-
+### Отрицательная цена — 400
 POST {{base}}/api/rooms
+Authorization: Basic {{user1}}:{{password1}}
 Content-Type: application/json
 
-{"room_number":"103","room_type":"double","price_per_night":-1}
+{
+    "room_number": "105",
+    "room_type": "double",
+    "price_per_night": -1
+}
 
-### Поиск по номеру без учета регистра
-GET {{base}}/api/rooms?q=10
+### Отрицательный limit — 400
+GET {{base}}/api/rooms?limit=-1
 
-### Статистика по месяцам
+### Неверный offset — 400
+GET {{base}}/api/rooms?offset=abc
+
+
+# ==========================================
+# БРОНИРОВАНИЯ
+# ==========================================
+
+### Бронирование без авторизации — 401
+POST {{base}}/api/rooms/{{room1.response.body.$.id}}/bookings
+Content-Type: application/json
+
+{
+    "guest_name": "Test Guest",
+    "check_in": "2027-01-10",
+    "check_out": "2027-01-15"
+}
+
+### Бронирование комнаты пользователем user2 — 201
+# @name booking1
+POST {{base}}/api/rooms/{{room1.response.body.$.id}}/bookings
+Authorization: Basic {{user2}}:{{password2}}
+Content-Type: application/json
+
+{
+    "guest_name": "Test Guest",
+    "check_in": "2027-01-10",
+    "check_out": "2027-01-15"
+}
+
+### Пересечение дат бронирования — 409
+POST {{base}}/api/rooms/{{room1.response.body.$.id}}/bookings
+Authorization: Basic {{user1}}:{{password1}}
+Content-Type: application/json
+
+{
+    "guest_name": "Another Guest",
+    "check_in": "2027-01-12",
+    "check_out": "2027-01-18"
+}
+
+### Некорректные даты — 400
+POST {{base}}/api/rooms/{{room1.response.body.$.id}}/bookings
+Authorization: Basic {{user1}}:{{password1}}
+Content-Type: application/json
+
+{
+    "guest_name": "Another Guest",
+    "check_in": "2027-02-20",
+    "check_out": "2027-02-10"
+}
+
+### Публичный список бронирований — 200
+GET {{base}}/api/rooms/{{room1.response.body.$.id}}/bookings
+
+### Получение бронирования без авторизации — 200
+GET {{base}}/api/bookings/{{booking1.response.body.$.id}}
+
+### Изменение бронирования без авторизации — 401
+PATCH {{base}}/api/bookings/{{booking1.response.body.$.id}}
+Content-Type: application/json
+
+{
+    "guest_name": "New Guest"
+}
+
+### Изменение чужого бронирования — 403
+PATCH {{base}}/api/bookings/{{booking1.response.body.$.id}}
+Authorization: Basic {{user1}}:{{password1}}
+Content-Type: application/json
+
+{
+    "guest_name": "New Guest"
+}
+
+### Изменение своего бронирования — 200
+PATCH {{base}}/api/bookings/{{booking1.response.body.$.id}}
+Authorization: Basic {{user2}}:{{password2}}
+Content-Type: application/json
+
+{
+    "guest_name": "Updated Guest",
+    "check_out": "2027-01-17"
+}
+
+### Удаление чужого бронирования — 403
+DELETE {{base}}/api/bookings/{{booking1.response.body.$.id}}
+Authorization: Basic {{user1}}:{{password1}}
+
+### Статистика с учётом бронирования — 200
 GET {{base}}/api/rooms/stats
+
+
+# ==========================================
+# JWT — ДОПОЛНИТЕЛЬНЫЕ 2 БАЛЛА
+# ==========================================
+
+### Получение JWT — 200
+# @name login
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{
+    "username": "{{user1}}",
+    "password": "{{password1}}"
+}
+
+### Получение текущего пользователя через JWT — 200
+GET {{base}}/auth/me
+Authorization: Bearer {{login.response.body.$.access_token}}
+
+### Создание комнаты через JWT — 201
+# @name jwtRoom
+POST {{base}}/api/rooms
+Authorization: Bearer {{login.response.body.$.access_token}}
+Content-Type: application/json
+
+{
+    "room_number": "201",
+    "room_type": "suite",
+    "price_per_night": 10000
+}
+
+### Изменение своей комнаты через JWT — 200
+PATCH {{base}}/api/rooms/{{jwtRoom.response.body.$.id}}
+Authorization: Bearer {{login.response.body.$.access_token}}
+Content-Type: application/json
+
+{
+    "price_per_night": 12000
+}
+
+### Изменение чужой комнаты через JWT — 403
+PATCH {{base}}/api/rooms/{{room2.response.body.$.id}}
+Authorization: Bearer {{login.response.body.$.access_token}}
+Content-Type: application/json
+
+{
+    "price_per_night": 100
+}
+
+### Поддельный JWT — 401
+GET {{base}}/auth/me
+Authorization: Bearer fake.token.signature
+
+### JWT с испорченной подписью — 401
+GET {{base}}/auth/me
+Authorization: Bearer {{login.response.body.$.access_token}}invalid
+
+### Удаление своей комнаты через JWT — 204
+DELETE {{base}}/api/rooms/{{jwtRoom.response.body.$.id}}
+Authorization: Bearer {{login.response.body.$.access_token}}
+
+
+# ==========================================
+# АДМИНИСТРАТОР
+# ==========================================
+
+### Изменение чужой комнаты администратором — 200
+PATCH {{base}}/api/rooms/{{room1.response.body.$.id}}
+Authorization: Basic {{admin}}:{{adminPassword}}
+Content-Type: application/json
+
+{
+    "price_per_night": 7000
+}
+
+### Изменение чужого бронирования администратором — 200
+PATCH {{base}}/api/bookings/{{booking1.response.body.$.id}}
+Authorization: Basic {{admin}}:{{adminPassword}}
+Content-Type: application/json
+
+{
+    "guest_name": "Updated by admin"
+}
+
+
+# ==========================================
+# УДАЛЕНИЕ ЗАПИСЕЙ
+# ==========================================
+
+### Удаление комнаты без авторизации — 401
+DELETE {{base}}/api/rooms/{{room1.response.body.$.id}}
+
+### Удаление чужой комнаты — 403
+DELETE {{base}}/api/rooms/{{room1.response.body.$.id}}
+Authorization: Basic {{user2}}:{{password2}}
+
+### Удаление своей комнаты с чужим бронированием — 403
+DELETE {{base}}/api/rooms/{{room1.response.body.$.id}}
+Authorization: Basic {{user1}}:{{password1}}
+
+### Удаление чужого бронирования администратором — 204
+DELETE {{base}}/api/bookings/{{booking1.response.body.$.id}}
+Authorization: Basic {{admin}}:{{adminPassword}}
+
+### Удалённое бронирование — 404
+GET {{base}}/api/bookings/{{booking1.response.body.$.id}}
+
+### Удаление своей комнаты — 204
+DELETE {{base}}/api/rooms/{{room1.response.body.$.id}}
+Authorization: Basic {{user1}}:{{password1}}
+
+### Удалённая комната — 404
+GET {{base}}/api/rooms/{{room1.response.body.$.id}}
+
+### Удаление чужой комнаты администратором — 204
+DELETE {{base}}/api/rooms/{{room2.response.body.$.id}}
+Authorization: Basic {{admin}}:{{adminPassword}}
+
+### Удаление оставшейся тестовой комнаты — 204
+DELETE {{base}}/api/rooms/{{room3.response.body.$.id}}
+Authorization: Basic {{user1}}:{{password1}}
+
+
+# ==========================================
+# RATE LIMIT — ОГРАНИЧЕНИЕ ПОПЫТОК ВХОДА
+# Выполнять в самом конце!
+# Перед тестом перезапустить сервер
+# или дождаться истечения предыдущих попыток.
+# ==========================================
+
+### Неудачная попытка 1 — 401
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{
+    "username": "{{user1}}",
+    "password": "wrong"
+}
+
+### Неудачная попытка 2 — 401
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{
+    "username": "{{user1}}",
+    "password": "wrong"
+}
+
+### Неудачная попытка 3 — 401
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{
+    "username": "{{user1}}",
+    "password": "wrong"
+}
+
+### Неудачная попытка 4 — 401
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{
+    "username": "{{user1}}",
+    "password": "wrong"
+}
+
+### Неудачная попытка 5 — 401
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{
+    "username": "{{user1}}",
+    "password": "wrong"
+}
+
+### Попытка 6 — 429
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{
+    "username": "{{user1}}",
+    "password": "wrong"
+}
+
+### Даже с правильным паролем — 429
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{
+    "username": "{{user1}}",
+    "password": "{{password1}}"
+}
+
+### Basic Auth тоже заблокирован — 429
+GET {{base}}/auth/me
+Authorization: Basic {{user1}}:{{password1}}
+
+### Публичное чтение всё ещё доступно — 200
+GET {{base}}/api/rooms
+
+### Через 60 секунд после последней неудачной попытки — 200
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{
+    "username": "{{user1}}",
+    "password": "{{password1}}"
+}
+### Получение короткоживущего JWT — 200
+# @name shortLogin
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{
+    "username": "user1",
+    "password": "password123"
+}
+
+### Проверка токена
+GET {{base}}/auth/me
+Authorization: Bearer {{shortLogin.response.body.$.access_token}}
