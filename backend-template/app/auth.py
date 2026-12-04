@@ -14,6 +14,11 @@ from sqlalchemy.exc import IntegrityError
 from . import db
 from .models import User, Room, Booking
 
+import secrets
+import hmac
+
+from flask import session
+
 auth_bp = Blueprint(
     "auth",
     __name__,
@@ -146,37 +151,73 @@ def authenticate_token(token):
     ):
         return None
 
+
 def auth_required(function):
 
     @wraps(function)
     def wrapper(*args, **kwargs):
 
+        # Запрещаем изменяющие запросы с чужого origin.
+        if request.method not in SAFE_METHODS:
+            if not valid_origin():
+                return csrf_error()
+
         auth = request.authorization
 
-        if auth is None:
-            return unauthorized()
+        # ==================================
+        # Basic Auth и JWT из лабы 3
+        # ==================================
 
-        # Basic Auth
-        if auth.type.lower() == "basic":
+        if request.headers.get("Authorization") is not None:
 
-            user, error = authenticate(
-                auth.username,
-                auth.password
+            if auth is None:
+                return unauthorized()
+
+            if auth.type.lower() == "basic":
+
+                user, error = authenticate(
+                    auth.username,
+                    auth.password
+                )
+
+                if error == 429:
+                    return too_many_attempts()
+
+                if error == 401:
+                    return unauthorized()
+
+            elif auth.type.lower() == "bearer":
+
+                user = authenticate_token(auth.token)
+
+                if user is None:
+                    return unauthorized()
+
+            else:
+                return unauthorized()
+
+        # ==================================
+        # Cookie Auth из лабы 4
+        # ==================================
+
+        elif session.get("user_id") is not None:
+
+            user = db.session.get(
+                User,
+                session["user_id"]
             )
 
-            if error == 429:
-                return too_many_attempts()
-
-            if error == 401:
-                return unauthorized()
-
-        # JWT
-        elif auth.type.lower() == "bearer":
-
-            user = authenticate_token(auth.token)
-
             if user is None:
+                session.clear()
                 return unauthorized()
+
+            # Для изменения данных через cookie
+            # необходим CSRF-токен.
+
+            if request.method not in SAFE_METHODS:
+
+                if not valid_csrf():
+                    return csrf_error()
 
         else:
             return unauthorized()
@@ -186,6 +227,7 @@ def auth_required(function):
         return function(*args, **kwargs)
 
     return wrapper
+
 
 #проверка владельца
 
@@ -387,3 +429,124 @@ def seed_admin():
     )
 
     db.session.commit()
+
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+
+
+def valid_origin():
+    origin = request.headers.get("Origin")
+
+    if origin is None:
+        return True
+
+    return origin == request.host_url.rstrip("/")
+
+
+def valid_csrf():
+    expected = session.get("csrf_token")
+    received = request.headers.get("X-CSRF-Token")
+
+    if not isinstance(expected, str):
+        return False
+
+    if not isinstance(received, str):
+        return False
+
+    return hmac.compare_digest(
+        expected.encode("utf-8"),
+        received.encode("utf-8")
+    )
+
+
+def csrf_error():
+    return {
+        "error": "CSRF validation failed"
+    }, 403
+
+
+# --- Вход через cookie ---
+
+@auth_bp.post("/session")
+def session_login():
+
+    if not valid_origin():
+        return csrf_error()
+
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict):
+        return {"error": "Invalid JSON"}, 400
+
+    username = data.get("username")
+    password = data.get("password")
+
+    if (
+        not isinstance(username, str)
+        or not isinstance(password, str)
+    ):
+        return {"error": "Invalid credentials"}, 400
+
+    user, error = authenticate(username, password)
+
+    if error == 429:
+        return too_many_attempts()
+
+    if error == 401:
+        return unauthorized()
+
+    # Очищаем предыдущую сессию.
+    session.clear()
+
+    # Сессия действует ограниченное время.
+    session.permanent = True
+
+    session["user_id"] = user.id
+
+    # Генерируем отдельный CSRF-токен.
+    session["csrf_token"] = secrets.token_hex(32)
+
+    return {
+        "user": user.to_dict(),
+        "csrf_token": session["csrf_token"]
+    }, 200
+
+
+# --- Восстановление сессии после F5 ---
+
+@auth_bp.get("/session")
+def get_session():
+
+    user_id = session.get("user_id")
+
+    if user_id is None:
+        return unauthorized()
+
+    user = db.session.get(User, user_id)
+
+    if user is None:
+        session.clear()
+        return unauthorized()
+
+    return {
+        "user": user.to_dict(),
+        "csrf_token": session["csrf_token"]
+    }, 200
+
+
+# --- Выход из аккаунта ---
+
+@auth_bp.delete("/session")
+def session_logout():
+
+    if not valid_origin():
+        return csrf_error()
+
+    if session.get("user_id") is None:
+        return unauthorized()
+
+    if not valid_csrf():
+        return csrf_error()
+
+    session.clear()
+
+    return "", 204

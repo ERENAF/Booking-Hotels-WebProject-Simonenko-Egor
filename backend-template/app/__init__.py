@@ -1,7 +1,8 @@
 import os
 import sqlite3
 
-from flask import Flask, send_from_directory
+from datetime import timedelta
+from flask import Flask, send_from_directory,render_template,request
 from flask_sqlalchemy import SQLAlchemy
 from flask_migrate import Migrate
 from dotenv import load_dotenv
@@ -38,6 +39,18 @@ def create_app():
     app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 
     app.config["JWT_SECRET"] = os.environ["JWT_SECRET"]
+
+    #Cookie и сессии
+
+    app.config["SECRET_KEY"] = os.environ["SESSION_SECRET"]
+
+    app.config["SESSION_COOKIE_NAME"] = "hotel_session"
+    app.config["SESSION_COOKIE_HTTPONLY"] = True
+    app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+    app.config["SESSION_COOKIE_SECURE"] = False
+
+    app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(hours=1)
+    app.config["SESSION_REFRESH_EACH_REQUEST"] = False
 
     app.config["JWT_TTL"] = int(
         os.getenv("JWT_TTL", "3600")
@@ -92,5 +105,38 @@ def create_app():
         seed_admin()
 
         print("Admin initialized successfully")
+
+    # --- Главная страница ---
+
+    @app.get("/")
+    def index():
+        return render_template("index.html")
+
+
+    # --- Заголовки безопасности ---
+
+    @app.after_request
+    def security_headers(response):
+
+        response.headers["X-Content-Type-Options"] = "nosniff"
+
+        if request.endpoint == "index":
+
+            response.headers["Content-Security-Policy"] = (
+                "default-src 'self'; "
+                "script-src 'self'; "
+                "style-src 'self'; "
+                "img-src 'self' data:; "
+                "connect-src 'self'; "
+                "object-src 'none'; "
+                "frame-ancestors 'none'; "
+                "base-uri 'none'; "
+                "form-action 'self'"
+            )
+
+        if request.path.startswith("/auth/"):
+            response.headers["Cache-Control"] = "no-store"
+
+        return response
 
     return app

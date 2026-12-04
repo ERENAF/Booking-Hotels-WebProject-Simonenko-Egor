@@ -594,3 +594,161 @@ Content-Type: application/json
 ### Проверка токена
 GET {{base}}/auth/me
 Authorization: Bearer {{shortLogin.response.body.$.access_token}}
+
+
+# ==========================================
+# ЛАБОРАТОРНАЯ №4
+# ==========================================
+
+### Главная страница — 200
+GET {{base}}/
+
+### Заголовки безопасности API — 200
+# X-Content-Type-Options: nosniff
+GET {{base}}/api/rooms
+
+### Проверка CSP — 200
+# Content-Security-Policy
+# script-src 'self'
+GET {{base}}/
+
+### Загрузка JavaScript — 200
+GET {{base}}/static/app.js
+
+### Загрузка CSS — 200
+GET {{base}}/static/style.css
+
+
+# ==========================================
+# COOKIE AUTH
+# ==========================================
+
+### Вход через cookie — 200
+# @name cookieLogin
+POST {{base}}/auth/session
+Content-Type: application/json
+
+{
+    "username": "user1",
+    "password": "password123"
+}
+
+### Проверка текущей сессии — 200
+GET {{base}}/auth/session
+
+### Проверка текущего пользователя — 200
+GET {{base}}/auth/me
+
+### Создание комнаты с cookie и CSRF — 201
+# @name cookieRoom
+POST {{base}}/api/rooms
+Content-Type: application/json
+X-CSRF-Token: {{cookieLogin.response.body.$.csrf_token}}
+
+{
+    "room_number": "401",
+    "room_type": "double",
+    "price_per_night": 5000
+}
+
+### Создание комнаты без CSRF — 403
+POST {{base}}/api/rooms
+Content-Type: application/json
+
+{
+    "room_number": "402",
+    "room_type": "double",
+    "price_per_night": 5000
+}
+
+### Создание комнаты с неправильным CSRF — 403
+POST {{base}}/api/rooms
+Content-Type: application/json
+X-CSRF-Token: invalid-token
+
+{
+    "room_number": "403",
+    "room_type": "double",
+    "price_per_night": 5000
+}
+
+### Запрос с чужого origin — 403
+POST {{base}}/api/rooms
+Origin: http://evil.example
+Content-Type: application/json
+
+{
+    "room_number": "404",
+    "room_type": "double",
+    "price_per_night": 5000
+}
+
+### Запрос с чужого origin даже с CSRF — 403
+POST {{base}}/api/rooms
+Origin: http://evil.example
+X-CSRF-Token: {{cookieLogin.response.body.$.csrf_token}}
+Content-Type: application/json
+
+{
+    "room_number": "405",
+    "room_type": "double",
+    "price_per_night": 5000
+}
+
+### Изменение комнаты через cookie — 200
+PATCH {{base}}/api/rooms/{{cookieRoom.response.body.$.id}}
+Content-Type: application/json
+X-CSRF-Token: {{cookieLogin.response.body.$.csrf_token}}
+
+{
+    "price_per_night": 6000
+}
+
+### Удаление комнаты без CSRF — 403
+DELETE {{base}}/api/rooms/{{cookieRoom.response.body.$.id}}
+
+### Удаление комнаты с CSRF — 204
+DELETE {{base}}/api/rooms/{{cookieRoom.response.body.$.id}}
+X-CSRF-Token: {{cookieLogin.response.body.$.csrf_token}}
+
+
+# ==========================================
+# XSS
+# ==========================================
+
+### Создание записи с HTML-разметкой — 201
+# @name xssRoom
+POST {{base}}/api/rooms
+Content-Type: application/json
+X-CSRF-Token: {{cookieLogin.response.body.$.csrf_token}}
+
+{
+    "room_number": "<b>XSS test</b>",
+    "room_type": "single",
+    "price_per_night": 1000
+}
+
+### Получить запись — 200
+GET {{base}}/api/rooms/{{xssRoom.response.body.$.id}}
+
+### Удалить тестовую запись — 204
+DELETE {{base}}/api/rooms/{{xssRoom.response.body.$.id}}
+X-CSRF-Token: {{cookieLogin.response.body.$.csrf_token}}
+
+
+# ==========================================
+# ВЫХОД
+# ==========================================
+
+### Выход без CSRF — 403
+DELETE {{base}}/auth/session
+
+### Корректный выход — 204
+DELETE {{base}}/auth/session
+X-CSRF-Token: {{cookieLogin.response.body.$.csrf_token}}
+
+### Проверка после выхода — 401
+GET {{base}}/auth/me
+
+### Список после выхода — 200
+GET {{base}}/api/rooms

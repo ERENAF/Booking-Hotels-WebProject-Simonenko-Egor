@@ -1,6 +1,10 @@
 {
   "base_url": "http://localhost:8000",
   "resource": "rooms",
+  "frontend_url": "http://localhost:8000",
+  "cookie": {
+      "login_path": "/auth/session"
+  },
   "id_field": "id",
   "missing_id": "999999",
   "list_key": null,
