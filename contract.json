@@ -2,6 +2,16 @@
   "base_url": "http://localhost:8000",
   "resource": "rooms",
   "frontend_url": "http://localhost:8000",
+  "auth": {
+    "scheme": "basic",
+    "register_path": "/auth/register",
+    "login_path": "/auth/login",
+    "me_path": "/auth/me",
+    "login_field": "username",
+    "password_field": "password",
+    "token_field": "access_token",
+    "owner_field": "owner_id"
+  },
   "cookie": {
     "login_path": "/auth/session"
   },

@@ -3,8 +3,9 @@ import sys
 import os
 import sqlite3
 
+import time
 from datetime import timedelta
-from flask import Flask, request,send_from_directory,render_template,request
+from flask import Flask, request,send_from_directory,render_template,request,g
 from flask_sqlalchemy import SQLAlchemy
 from flask_migrate import Migrate
 from dotenv import load_dotenv
@@ -141,14 +142,28 @@ def create_app():
 
         return response
 
+    @app.before_request
+    def start_timer():
+        g.start_time = time.perf_counter()
+
     @app.after_request
     def log_request(response):
+        start = g.get("start_time")
+
+        if start is not None:
+            duration = (time.perf_counter() - start) * 1000
+            timing = f"{duration:.2f} ms"
+        else:
+            timing = "unknown"
+
         print(
             f"{request.method} {request.path} "
-            f"status={response.status_code}",
+            f"status={response.status_code} "
+            f"duration={timing}",
             file=sys.stdout,
             flush=True
         )
+
         return response
 
     return app

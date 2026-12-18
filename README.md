@@ -34,6 +34,7 @@ cp .env.example .env
 flask --app run db upgrade
 
 python run.py
+
 ```
 
 Сервис работает на `http://localhost:8000`.
