@@ -34,3 +34,5 @@ Thumbs.db
 *.db
 *.sqlite3
 instance/
+
+.pytest_cache/

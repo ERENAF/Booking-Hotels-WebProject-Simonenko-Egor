@@ -1,8 +1,10 @@
+import sys
+
 import os
 import sqlite3
 
 from datetime import timedelta
-from flask import Flask, send_from_directory,render_template,request
+from flask import Flask, request,send_from_directory,render_template,request
 from flask_sqlalchemy import SQLAlchemy
 from flask_migrate import Migrate
 from dotenv import load_dotenv
@@ -137,6 +139,16 @@ def create_app():
         if request.path.startswith("/auth/"):
             response.headers["Cache-Control"] = "no-store"
 
+        return response
+
+    @app.after_request
+    def log_request(response):
+        print(
+            f"{request.method} {request.path} "
+            f"status={response.status_code}",
+            file=sys.stdout,
+            flush=True
+        )
         return response
 
     return app

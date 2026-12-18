@@ -1,9 +1,20 @@
+import os
+import json
+import urllib.request
+import urllib.error
+
 from flask import Blueprint, request, jsonify, g
 from sqlalchemy import select, func, extract
 from datetime import date
 
 from . import db
 from .models import Room, Booking
+from .cache import (
+    get_cached_stats,
+    set_cached_stats,
+    invalidate_stats
+)
+from .broker import publish_booking
 
 from .auth import (
     auth_required,
@@ -106,6 +117,8 @@ def create_room():
     room = Room(**cleaned,owner_id = g.current_user.id)
     db.session.add(room)
     db.session.commit()
+    invalidate_stats()
+
     return room.to_dict(),201
 
 @bp.get("/api/rooms")
@@ -141,16 +154,25 @@ def get_room(room_id):
 
 @bp.get("/api/rooms/stats")
 def room_stats():
+    cached = get_cached_stats()
+
+    if cached is not None:
+        response = jsonify(cached)
+        response.headers["X-Cache"] = "HIT"
+        return response, 200
+
     stmt = (
         select(
             extract("year", Booking.check_in).label("year"),
             extract("month", Booking.check_in).label("month"),
             func.count(Booking.id).label("bookings_count"),
             func.sum(
-                func.julianday(Booking.check_out) - func.julianday(Booking.check_in)
+                func.julianday(Booking.check_out)
+                - func.julianday(Booking.check_in)
             ).label("total_nights"),
             func.avg(
-                func.julianday(Booking.check_out) - func.julianday(Booking.check_in)
+                func.julianday(Booking.check_out)
+                - func.julianday(Booking.check_in)
             ).label("avg_nights"),
         )
         .group_by(
@@ -162,8 +184,10 @@ def room_stats():
             extract("month", Booking.check_in),
         )
     )
+
     rows = db.session.execute(stmt).all()
-    return jsonify([
+
+    result = [
         {
             "year": int(r.year),
             "month": int(r.month),
@@ -172,7 +196,14 @@ def room_stats():
             "avg_nights": float(r.avg_nights or 0),
         }
         for r in rows
-    ]), 200
+    ]
+
+    set_cached_stats(result)
+
+    response = jsonify(result)
+    response.headers["X-Cache"] = "MISS"
+
+    return response, 200
 
 @bp.patch("/api/rooms/<int:room_id>")
 @owner_required(Room, "room_id")
@@ -190,6 +221,8 @@ def patch_room(room_id):
     for key,value in cleaned.items():
         setattr(room,key,value)
     db.session.commit()
+    invalidate_stats()
+
     return room.to_dict(), 200
 
 @bp.delete("/api/rooms/<int:room_id>")
@@ -205,20 +238,21 @@ def delete_room(room_id):
 
     db.session.delete(room)
     db.session.commit()
+    invalidate_stats()
 
     return "", 204
 
 @bp.post("/api/rooms/<int:room_id>/bookings")
 @auth_required
 def post_booking(room_id):
-    room = db.session.get(Room,room_id)
+    room = db.session.get(Room, room_id)
 
     if room is None:
-        return {"error": "room not found","field":None},404
+        return {"error": "room not found", "field": None}, 404
 
     data = request.get_json(silent=True)
 
-    if not isinstance(data,dict):
+    if not isinstance(data, dict):
         return {"error": "request body must be a JSON object", "field": None}, 400
 
     cleaned, err = _validate_booking(data)
@@ -229,10 +263,48 @@ def post_booking(room_id):
     if _has_overlap(room_id, cleaned["check_in"], cleaned["check_out"]):
         return {"error": "booking dates overlap with an existing booking", "field": "check_in"}, 409
 
-    booking = Booking(room_id=room_id,owner_id=g.current_user.id,**cleaned)
+    reports_url = os.getenv(
+        "REPORTS_URL", "http://reports:8001"
+    )
+
+    payload = {
+        "room_id": room_id,
+        "check_in": cleaned["check_in"].isoformat(),
+        "check_out": cleaned["check_out"].isoformat()
+    }
+
+    try:
+        req = urllib.request.Request(
+            f"{reports_url}/reports",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST"
+        )
+
+        with urllib.request.urlopen(req, timeout=3) as response:
+            response.read()
+
+    except (urllib.error.URLError, OSError):
+        return {
+            "error": "Reports service unavailable",
+            "field": None
+        }, 503
+
+    booking = Booking(
+        room_id=room_id,
+        owner_id=g.current_user.id,
+        **cleaned
+    )
+
     db.session.add(booking)
     db.session.commit()
-    return booking.to_dict(), 201
+    invalidate_stats()
+
+    result = booking.to_dict()
+
+    publish_booking(result)
+
+    return result, 201
 
 @bp.get("/api/bookings/<int:booking_id>")
 def get_booking(booking_id):
@@ -282,6 +354,8 @@ def patch_booking(booking_id):
     for key, value in cleaned.items():
         setattr(booking, key, value)
     db.session.commit()
+    invalidate_stats()
+
     return booking.to_dict(), 200
 
 
@@ -291,4 +365,6 @@ def delete_booking(booking_id):
     booking = g.current_resource
     db.session.delete(booking)
     db.session.commit()
+    invalidate_stats()
+
     return "", 204

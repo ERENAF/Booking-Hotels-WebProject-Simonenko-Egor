@@ -164,10 +164,6 @@ def auth_required(function):
 
         auth = request.authorization
 
-        # ==================================
-        # Basic Auth и JWT из лабы 3
-        # ==================================
-
         if request.headers.get("Authorization") is not None:
 
             if auth is None:
@@ -196,9 +192,6 @@ def auth_required(function):
             else:
                 return unauthorized()
 
-        # ==================================
-        # Cookie Auth из лабы 4
-        # ==================================
 
         elif session.get("user_id") is not None:
 
