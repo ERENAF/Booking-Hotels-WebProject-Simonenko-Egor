@@ -1,0 +1,280 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>STAY — Hotel Booking</title>
+
+    <link rel="stylesheet"
+          href="/static/style.css">
+
+    <script src="/static/app.js" defer></script>
+</head>
+<body>
+
+    <header class="header">
+        <div class="header-content">
+            <a class="brand" href="/">
+                STAY<span> / Hotel Booking</span>
+            </a>
+
+            <div class="account">
+                <span id="current-user">Гость</span>
+
+                <button id="logout-button"
+                        class="secondary"
+                        hidden>
+                    Выйти
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="container">
+
+        <section class="intro">
+            <span class="eyebrow">
+                УПРАВЛЕНИЕ ОТЕЛЕМ
+            </span>
+
+            <h1>Номера отеля</h1>
+
+            <p class="muted">
+                Управляйте номерным фондом
+                и бронированиями в одном месте.
+            </p>
+        </section>
+
+        <!-- Сообщения об ошибках и успехе -->
+
+        <div id="message"
+             role="status"
+             aria-live="polite"
+             hidden>
+        </div>
+
+        <!-- Авторизация -->
+
+        <section id="auth-section" class="panel">
+
+            <h2>Вход в аккаунт</h2>
+
+            <p class="muted">
+                Войдите, чтобы создавать и изменять записи.
+            </p>
+
+            <form id="login-form" class="form-grid">
+
+                <label>
+                    Логин
+
+                    <input name="username"
+                           type="text"
+                           autocomplete="username"
+                           required>
+                </label>
+
+                <label>
+                    Пароль
+
+                    <input name="password"
+                           type="password"
+                           autocomplete="current-password"
+                           required>
+                </label>
+
+                <button type="submit">
+                    Войти
+                </button>
+
+                <button type="button"
+                        id="register-button"
+                        class="secondary">
+                    Регистрация
+                </button>
+
+            </form>
+
+        </section>
+
+        <!-- Статистика -->
+
+        <section class="metrics">
+
+            <article class="metric">
+                <span>Найдено номеров</span>
+                <strong id="rooms-count">0</strong>
+            </article>
+
+            <article class="metric">
+                <span>Ваши номера</span>
+                <strong id="my-rooms-count">0</strong>
+            </article>
+
+            <article class="metric">
+                <span>Уровень доступа</span>
+                <strong id="access-level">Гость</strong>
+            </article>
+
+        </section>
+
+        <!-- Создание и редактирование -->
+
+        <section id="editor-section"
+                 class="panel"
+                 hidden>
+
+            <h2 id="editor-title">
+                Добавить номер
+            </h2>
+
+            <form id="room-form" class="form-grid">
+
+                <label>
+                    Номер комнаты
+
+                    <input name="room_number"
+                           maxlength="20"
+                           required>
+                </label>
+
+                <label>
+                    Тип комнаты
+
+                    <select name="room_type">
+                        <option value="single">Single</option>
+                        <option value="double">Double</option>
+                        <option value="suite">Suite</option>
+                    </select>
+                </label>
+
+                <label>
+                    Цена за ночь
+
+                    <input name="price_per_night"
+                           type="number"
+                           min="0.01"
+                           step="0.01"
+                           required>
+                </label>
+
+                <button type="submit">
+                    Сохранить
+                </button>
+
+                <button type="button"
+                        id="cancel-edit"
+                        class="secondary"
+                        hidden>
+                    Отменить
+                </button>
+
+            </form>
+
+        </section>
+
+        <!-- Список комнат -->
+
+        <section class="rooms-section">
+
+            <div class="section-heading">
+                <h2>Номерной фонд</h2>
+
+                <button id="refresh-button"
+                        class="secondary">
+                    Обновить
+                </button>
+            </div>
+
+            <div class="filters">
+
+                <input id="search-input"
+                       type="search"
+                       placeholder="Поиск по номеру">
+
+                <select id="type-filter">
+                    <option value="">Все типы</option>
+                    <option value="single">Single</option>
+                    <option value="double">Double</option>
+                    <option value="suite">Suite</option>
+                </select>
+
+                <button id="search-button">
+                    Найти
+                </button>
+
+            </div>
+
+            <div id="rooms-list" class="rooms-list">
+            </div>
+
+        </section>
+
+        <!-- Страница конкретной комнаты -->
+
+        <section id="room-details"
+                 class="panel"
+                 hidden>
+
+            <div class="section-heading">
+
+                <h2 id="details-title">
+                    Бронирования
+                </h2>
+
+                <button id="close-details"
+                        class="secondary">
+                    Закрыть
+                </button>
+
+            </div>
+
+            <div id="bookings-list"></div>
+
+            <form id="booking-form"
+                  class="form-grid"
+                  hidden>
+
+                <label>
+                    Имя гостя
+
+                    <input name="guest_name"
+                           maxlength="100"
+                           required>
+                </label>
+
+                <label>
+                    Дата заезда
+
+                    <input name="check_in"
+                           type="date"
+                           required>
+                </label>
+
+                <label>
+                    Дата выезда
+
+                    <input name="check_out"
+                           type="date"
+                           required>
+                </label>
+
+                <button type="submit">
+                    Забронировать
+                </button>
+
+            </form>
+
+        </section>
+
+    </main>
+
+    <footer class="footer">
+        STAY Hotel Booking · Flask API · 2026
+    </footer>
+
+</body>
+</html>

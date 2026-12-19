@@ -1,8 +1,27 @@
-from flask import Blueprint, request, jsonify
-from sqlalchemy import select
+import os
+import json
+import urllib.request
+import urllib.error
+
+from flask import Blueprint, request, jsonify, g
+from sqlalchemy import select, func, extract
+from datetime import date
+
 from . import db
 from .models import Room, Booking
-from datetime import date
+from .cache import (
+    get_cached_stats,
+    set_cached_stats,
+    invalidate_stats
+)
+from .broker import publish_booking
+
+from .auth import (
+    auth_required,
+    owner_required,
+    can_modify
+)
+
 bp = Blueprint("api", __name__)
 
 ROOM_TYPES = {"single", "double", "suite"}
@@ -64,8 +83,11 @@ def _validate(data, partial= False):
         cleaned["room_number"] = v.strip()
     if "room_type" in data or not partial:
         v = data.get("room_type")
-        if v not in ROOM_TYPES:
-            return None, ("room_type", f"room_type must be one of {sorted(ROOM_TYPES)}")
+        if not isinstance(v, str) or v not in ROOM_TYPES:
+            return None, (
+                "room_type",
+                f"room_type must be one of {sorted(ROOM_TYPES)}"
+            )
         cleaned["room_type"] = v
     if "price_per_night" in data or not partial:
         v = data.get("price_per_night")
@@ -81,6 +103,7 @@ def health():
     return {"status": "ok"}, 200
 
 @bp.post("/api/rooms")
+@auth_required
 def create_room():
     data = request.get_json(silent=True)
     if not isinstance(data,dict):
@@ -91,9 +114,11 @@ def create_room():
         field,msg = err
         return {"error":msg,"field":field},400
 
-    room = Room(**cleaned)
+    room = Room(**cleaned,owner_id = g.current_user.id)
     db.session.add(room)
     db.session.commit()
+    invalidate_stats()
+
     return room.to_dict(),201
 
 @bp.get("/api/rooms")
@@ -126,20 +151,28 @@ def get_room(room_id):
         return {"error": "room not found", "field": None}, 404
     return room.to_dict(), 200
 
-from sqlalchemy import func, extract
 
 @bp.get("/api/rooms/stats")
 def room_stats():
+    cached = get_cached_stats()
+
+    if cached is not None:
+        response = jsonify(cached)
+        response.headers["X-Cache"] = "HIT"
+        return response, 200
+
     stmt = (
         select(
             extract("year", Booking.check_in).label("year"),
             extract("month", Booking.check_in).label("month"),
             func.count(Booking.id).label("bookings_count"),
             func.sum(
-                func.julianday(Booking.check_out) - func.julianday(Booking.check_in)
+                func.julianday(Booking.check_out)
+                - func.julianday(Booking.check_in)
             ).label("total_nights"),
             func.avg(
-                func.julianday(Booking.check_out) - func.julianday(Booking.check_in)
+                func.julianday(Booking.check_out)
+                - func.julianday(Booking.check_in)
             ).label("avg_nights"),
         )
         .group_by(
@@ -151,8 +184,10 @@ def room_stats():
             extract("month", Booking.check_in),
         )
     )
+
     rows = db.session.execute(stmt).all()
-    return jsonify([
+
+    result = [
         {
             "year": int(r.year),
             "month": int(r.month),
@@ -161,10 +196,20 @@ def room_stats():
             "avg_nights": float(r.avg_nights or 0),
         }
         for r in rows
-    ]), 200
+    ]
+
+    set_cached_stats(result)
+
+    response = jsonify(result)
+    response.headers["X-Cache"] = "MISS"
+
+    return response, 200
 
 @bp.patch("/api/rooms/<int:room_id>")
+@owner_required(Room, "room_id")
 def patch_room(room_id):
+    room = g.current_resource
+
     data = request.get_json(silent=True)
 
     if not isinstance(data, dict):
@@ -173,34 +218,41 @@ def patch_room(room_id):
     if err:
         field, msg = err
         return {"error": msg, "field": field}, 400
-    room = db.session.get(Room,room_id)
-    if room is None:
-        return {"error": "room not found", "field": None}, 404
     for key,value in cleaned.items():
         setattr(room,key,value)
     db.session.commit()
+    invalidate_stats()
+
     return room.to_dict(), 200
 
 @bp.delete("/api/rooms/<int:room_id>")
+@owner_required(Room,"room_id")
 def delete_room(room_id):
-    room = db.session.get(Room, room_id)
-    if room is None:
-        return {"error": "room not found", "field": None}, 404
+    room = g.current_resource
+    for booking in room.bookings:
+
+        if not can_modify(booking):
+            return {
+                "error": "Room contains another user's bookings"
+            }, 403
 
     db.session.delete(room)
     db.session.commit()
+    invalidate_stats()
+
     return "", 204
 
 @bp.post("/api/rooms/<int:room_id>/bookings")
+@auth_required
 def post_booking(room_id):
-    room = db.session.get(Room,room_id)
+    room = db.session.get(Room, room_id)
 
     if room is None:
-        return {"error": "room not found","field":None},404
+        return {"error": "room not found", "field": None}, 404
 
     data = request.get_json(silent=True)
 
-    if not isinstance(data,dict):
+    if not isinstance(data, dict):
         return {"error": "request body must be a JSON object", "field": None}, 400
 
     cleaned, err = _validate_booking(data)
@@ -211,10 +263,48 @@ def post_booking(room_id):
     if _has_overlap(room_id, cleaned["check_in"], cleaned["check_out"]):
         return {"error": "booking dates overlap with an existing booking", "field": "check_in"}, 409
 
-    booking = Booking(room_id=room_id, **cleaned)
+    reports_url = os.getenv(
+        "REPORTS_URL", "http://reports:8001"
+    )
+
+    payload = {
+        "room_id": room_id,
+        "check_in": cleaned["check_in"].isoformat(),
+        "check_out": cleaned["check_out"].isoformat()
+    }
+
+    try:
+        req = urllib.request.Request(
+            f"{reports_url}/reports",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST"
+        )
+
+        with urllib.request.urlopen(req, timeout=3) as response:
+            response.read()
+
+    except (urllib.error.URLError, OSError):
+        return {
+            "error": "Reports service unavailable",
+            "field": None
+        }, 503
+
+    booking = Booking(
+        room_id=room_id,
+        owner_id=g.current_user.id,
+        **cleaned
+    )
+
     db.session.add(booking)
     db.session.commit()
-    return booking.to_dict(), 201
+    invalidate_stats()
+
+    result = booking.to_dict()
+
+    publish_booking(result)
+
+    return result, 201
 
 @bp.get("/api/bookings/<int:booking_id>")
 def get_booking(booking_id):
@@ -241,11 +331,9 @@ def list_bookings(room_id):
     return jsonify([b.to_dict() for b in bookings]),200
 
 @bp.patch("/api/bookings/<int:booking_id>")
+@owner_required(Booking, "booking_id")
 def patch_booking(booking_id):
-    booking = db.session.get(Booking, booking_id)
-    if booking is None:
-        return {"error": "booking not found", "field": None}, 404
-
+    booking = g.current_resource
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         return {"error": "request body must be a JSON object", "field": None}, 400
@@ -266,16 +354,17 @@ def patch_booking(booking_id):
     for key, value in cleaned.items():
         setattr(booking, key, value)
     db.session.commit()
+    invalidate_stats()
+
     return booking.to_dict(), 200
 
 
 @bp.delete("/api/bookings/<int:booking_id>")
+@owner_required(Booking, "booking_id")
 def delete_booking(booking_id):
-    booking = db.session.get(Booking, booking_id)
-
-    if booking is None:
-        return {"error": "booking not found", "field": None}, 404
-
+    booking = g.current_resource
     db.session.delete(booking)
     db.session.commit()
+    invalidate_stats()
+
     return "", 204
